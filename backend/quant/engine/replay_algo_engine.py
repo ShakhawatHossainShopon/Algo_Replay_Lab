@@ -224,14 +224,25 @@ class ReplayAlgoEngine:
         while not self._stop_event.is_set():
             try:
                 now_ts = time.time()
-                playing_rows: List[Tuple[int, float]] = []
+                playing_rows: List[Tuple[int, str, float]] = []
                 with get_connection() as conn:
                     rows = conn.execute(
-                        "SELECT client_id, replay_speed FROM live_algo_clients WHERE replay_status = 'PLAYING' AND status NOT IN ('STOPPED', 'TARGET_HALTED', 'FLOOR_HALTED')"
+                        "SELECT client_id, replay_status, replay_speed FROM live_algo_clients WHERE replay_status IN ('PLAYING', 'FAST_RUNNING') AND status NOT IN ('STOPPED', 'TARGET_HALTED', 'FLOOR_HALTED')"
                     ).fetchall()
-                    playing_rows = [(int(r["client_id"]), float(r["replay_speed"] or 2.0)) for r in rows]
+                    playing_rows = [(int(r["client_id"]), str(r["replay_status"]), float(r["replay_speed"] or 2.0)) for r in rows]
 
-                for cid, speed in playing_rows:
+                for cid, r_status, speed in playing_rows:
+                    if r_status == "FAST_RUNNING":
+                        try:
+                            self.step_client(cid, steps=1500, stop_on_event=False)
+                        except Exception as exc:
+                            logger.exception("Fast backtest step error for client #%s: %s", cid, exc)
+                            with get_connection() as conn:
+                                conn.execute(
+                                    "UPDATE live_algo_clients SET replay_status = 'PAUSED', updated_at = ? WHERE client_id = ?",
+                                    (_now_iso(), cid),
+                                )
+                        continue
                     spd = max(0.5, min(50.0, speed))
                     interval = 1.0 / min(spd, 5.0)
                     bars_per_tick = max(1, int(round(spd / 5.0))) if spd > 5.0 else 1
@@ -475,6 +486,20 @@ class ReplayAlgoEngine:
                     warm_sec = max(warm_sec, 120 * 86400 if tf_name == "D1" else (450 * 86400 if tf_name == "W1" else 900 * 86400))
                 fetch_from = start_utc - timedelta(seconds=warm_sec)
                 rates = mt5.copy_rates_range(resolved_sym, tf_const, fetch_from, end_utc)
+                if (rates is None or len(rates) < 10) and (end_utc - fetch_from).days > 14:
+                    # MT5 returns None when single-call M1/M5 range exceeds bar cap; fetch in 14-day chunks.
+                    chunk_list = []
+                    cur_end = end_utc
+                    while cur_end > fetch_from:
+                        cur_start = max(fetch_from, cur_end - timedelta(days=14))
+                        cr = mt5.copy_rates_range(resolved_sym, tf_const, cur_start, cur_end)
+                        if cr is not None and len(cr) > 0:
+                            chunk_list.append(cr)
+                        if cur_start <= fetch_from:
+                            break
+                        cur_end = cur_start
+                    if chunk_list:
+                        rates = np.concatenate(chunk_list[::-1])
                 if rates is None or len(rates) < 10:
                     continue
                 df_tf = pd.DataFrame(rates).drop_duplicates(subset=["time"]).sort_values("time").reset_index(drop=True)
@@ -1216,12 +1241,11 @@ class ReplayAlgoEngine:
                     self.reset_client_replay(client_id)
                     cur_idx = 1
                 with get_connection() as conn:
-                    conn.execute("UPDATE live_algo_clients SET replay_status = 'PAUSED', updated_at = ? WHERE client_id = ?", (_now_iso(), int(client_id)))
-                remaining = max(1, total_bars - cur_idx)
-                res = self.step_client(client_id, steps=remaining, stop_on_event=False)
-                with get_connection() as conn:
-                    conn.execute("UPDATE live_algo_clients SET replay_status = 'COMPLETED', updated_at = ? WHERE client_id = ?", (_now_iso(), int(client_id)))
-                return True, f"Full backtest completed ({res.get('steps_executed', 0)} bars)", self.build_client_snapshot(client_id)
+                    conn.execute(
+                        "UPDATE live_algo_clients SET replay_status = 'FAST_RUNNING', replay_total_bars = ?, updated_at = ? WHERE client_id = ?",
+                        (total_bars, _now_iso(), int(client_id)),
+                    )
+                return True, f"Full backtest started ({total_bars} bars) — running live in background", self.build_client_snapshot(client_id)
 
             if act == "REPLAY_SEEK_TIME":
                 cfg = _safe_json_loads(r["config_json"], {})
@@ -1645,8 +1669,8 @@ class ReplayAlgoEngine:
                 "risk_overview": risk_overview,
                 "price_chart": price_chart,
                 "live_tracking": sup_blob.get("live_tracking"),
-                "equity_curve": eq_curve[-200:],
-                "trades": list(reversed(trades[-100:])),
+                "equity_curve": eq_curve,
+                "trades": list(reversed(trades)),
                 "events": events,
                 "missed_trades_summary": {"total": missed_total, "by_cause": missed_by_cause},
                 "missed_trades": missed_rows,

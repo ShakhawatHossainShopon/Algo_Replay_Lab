@@ -153,6 +153,7 @@
                 <button type="button" data-replay-days="30" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-indigo-700">30D</button>
                 <button type="button" data-replay-days="90" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-indigo-700">3M</button>
                 <button type="button" data-replay-days="180" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-indigo-700">6M</button>
+                <button type="button" data-replay-days="365" class="px-2 py-1 rounded-md text-[11px] font-semibold text-slate-600 hover:text-indigo-700">1Y</button>
               </div>
               <div class="inline-flex items-center gap-1 bg-white border border-indigo-200 rounded-lg p-1">
                 <button type="button" data-replay-mode="scalp" class="px-2.5 py-1 rounded-md text-[11px] font-bold bg-indigo-600 text-white">Scalp (M5 / M1)</button>
@@ -197,7 +198,7 @@
           </div>
         </div>
 
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <div class="rm-field">
             <label>Allocated Capital ($)</label>
             <input type="number" id="ac-rm-capital" step="any" min="1" value="200" />
@@ -217,6 +218,13 @@
           <div class="rm-field">
             <label>Sizer Tolerance ($)</label>
             <input type="number" id="ac-ps-tolerance" step="any" min="0" value="2" />
+          </div>
+          <div class="rm-field">
+            <label>On Profit Target</label>
+            <select id="ac-rm-halt-on-target">
+              <option value="true" selected>Halt on Target</option>
+              <option value="false">No Halt (Full Backtest)</option>
+            </select>
           </div>
         </div>
 
@@ -332,6 +340,7 @@
           <button type="button" id="btn-ac-excel" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition-colors">Export Excel</button>
           <button type="button" id="btn-ac-export-json" class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-xs font-bold text-indigo-700 transition-colors" title="Export full backtest summary & day-by-day history for Strategy Info upload">⬇ Export JSON</button>
           <button type="button" id="btn-ac-delete" class="hidden px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 hover:bg-rose-100 text-xs font-semibold text-rose-700 transition-colors">Delete</button>
+          <button type="button" id="btn-ac-delete-restart" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white shadow-sm transition-colors" title="Delete this client immediately and open the New Client form">Delete this &amp; start from new</button>
         </div>
       </div>
 

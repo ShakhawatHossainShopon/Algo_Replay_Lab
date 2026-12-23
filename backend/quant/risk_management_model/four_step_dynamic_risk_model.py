@@ -32,6 +32,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "terminal_floor": 0.0,
     "rr_ratio": 1.5,
     "max_open_trades": 1,
+    "halt_on_target": True,
     "profit_tiers": [
         {"step": 1, "min": 200.0, "max": 280.0, "cushion": 80.0, "risk": 20.0},
         {"step": 2, "min": 280.0, "max": 340.0, "cushion": 60.0, "risk": 15.0},
@@ -119,6 +120,7 @@ def build_config(overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         "terminal_floor": float(DEFAULT_CONFIG["terminal_floor"]),
         "rr_ratio": float(DEFAULT_CONFIG["rr_ratio"]),
         "max_open_trades": int(DEFAULT_CONFIG["max_open_trades"]),
+        "halt_on_target": bool(DEFAULT_CONFIG["halt_on_target"]),
         "profit_tiers": [dict(t) for t in DEFAULT_CONFIG["profit_tiers"]],
         "dd_tiers": [dict(t) for t in DEFAULT_CONFIG["dd_tiers"]],
     }
@@ -128,6 +130,9 @@ def build_config(overrides: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
                 cfg[k] = float(overrides[k])
         if "max_open_trades" in overrides and overrides["max_open_trades"] is not None:
             cfg["max_open_trades"] = int(overrides["max_open_trades"])
+        if "halt_on_target" in overrides and overrides["halt_on_target"] is not None:
+            v = overrides["halt_on_target"]
+            cfg["halt_on_target"] = (str(v).strip().lower() not in ("false", "0", "no")) if isinstance(v, str) else bool(v)
         if "profit_tiers" in overrides and overrides["profit_tiers"] is not None:
             cfg["profit_tiers"] = [
                 {
@@ -188,6 +193,7 @@ class FourStepDynamicRiskModel:
         self.terminal_floor: float = self.cfg["terminal_floor"]
         self.rr_ratio: float = self.cfg["rr_ratio"]
         self.max_open_trades: int = self.cfg["max_open_trades"]
+        self.halt_on_target: bool = bool(self.cfg.get("halt_on_target", True))
         self.profit_tiers: List[Dict[str, Any]] = self.cfg["profit_tiers"]
         self.dd_tiers: List[Dict[str, Any]] = self.cfg["dd_tiers"]
 
@@ -203,7 +209,14 @@ class FourStepDynamicRiskModel:
 
     def get_tier(self, bal: float) -> Dict[str, Any]:
         if bal >= self.profit_target:
-            return {"mode": "Target Reached", "step_name": "Profit Target Halted", "risk": 0.0}
+            if self.halt_on_target:
+                return {"mode": "Target Reached", "step_name": "Profit Target Halted", "risk": 0.0}
+            top_t = self.profit_tiers[-1]
+            return {
+                "mode": "Full Backtest (No Halt)",
+                "step_name": f"Target+ (Step {top_t['step']})",
+                "risk": float(top_t["risk"]),
+            }
         if bal <= self.terminal_floor:
             return {"mode": "Floor Reached", "step_name": "Terminal Floor Halted", "risk": 0.0}
         if bal == self.allocated_capital:
@@ -240,7 +253,7 @@ class FourStepDynamicRiskModel:
         bal = self.current_balance
         effective_bal = round(bal - float(open_risk_amount), 6)
 
-        if self.halted or bal >= self.profit_target or bal <= self.terminal_floor:
+        if self.halted or (self.halt_on_target and bal >= self.profit_target) or bal <= self.terminal_floor:
             reason = self.halt_reason or (
                 "PROFIT_TARGET_REACHED" if bal >= self.profit_target else "TERMINAL_FLOOR_REACHED"
             )
@@ -300,7 +313,7 @@ class FourStepDynamicRiskModel:
     def on_trade_closed(self, pnl: float) -> Dict[str, Any]:
         self.realized_pnl = round(self.realized_pnl + float(pnl), 6)
         bal = self.current_balance
-        if bal >= self.profit_target:
+        if self.halt_on_target and bal >= self.profit_target:
             self.halted = True
             self.halt_reason = "PROFIT_TARGET_REACHED"
         elif bal <= self.terminal_floor:

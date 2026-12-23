@@ -353,6 +353,8 @@
     const chosenCap = rem !== null && rem > 0 && defCap > rem ? Math.floor(rem) : defCap;
     document.getElementById('ac-rm-capital').value = chosenCap;
     document.getElementById('ac-rm-max-open').value = c.max_open_trades ?? 1;
+    const haltSel = document.getElementById('ac-rm-halt-on-target');
+    if (haltSel) haltSel.value = (c.halt_on_target === false) ? 'false' : 'true';
     if (chosenCap !== defCap) {
       autoScaleToCapital(true);
     } else {
@@ -623,6 +625,7 @@
         rr_ratio: rr,
         max_open_trades: parseInt(document.getElementById('ac-rm-max-open').value, 10),
         max_open_per_asset: 1,
+        halt_on_target: (document.getElementById('ac-rm-halt-on-target')?.value ?? 'true') !== 'false',
         profit_tiers: readTiers('profit'),
         dd_tiers: readTiers('dd'),
       },
@@ -1798,13 +1801,20 @@
     const barEl = document.getElementById('ac-replay-bar');
     if (!barEl || !rep) return;
 
-    const isPlaying = String(rep.status || '').toUpperCase() === 'PLAYING';
+    const repStatus = String(rep.status || '').toUpperCase();
+    const isPlaying = repStatus === 'PLAYING';
+    const isFastRunning = repStatus === 'FAST_RUNNING';
     const playBtn = document.getElementById('btn-ac-replay-play');
     if (playBtn) {
       playBtn.textContent = isPlaying ? '⏸ Pause' : '▶ Play';
       playBtn.className = isPlaying
         ? 'px-3 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-extrabold transition-colors'
         : 'px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-slate-950 text-xs font-extrabold transition-colors';
+    }
+    const runAllBtn = document.getElementById('btn-ac-replay-run-all');
+    if (runAllBtn) {
+      runAllBtn.disabled = isFastRunning;
+      runAllBtn.textContent = isFastRunning ? `⏳ Running ${Number(rep.pct || 0).toFixed(1)}%...` : '🚀 Full Backtest';
     }
     const spdEl = document.getElementById('ac-replay-speed');
     if (spdEl && rep.speed) {
@@ -1823,8 +1833,8 @@
     if (rangeEl) rangeEl.textContent = `${rep.date_from || ''} → ${rep.date_to || ''}`;
     const stEl = document.getElementById('ac-replay-status-lbl');
     if (stEl) {
-      stEl.textContent = String(rep.status || 'PAUSED').toUpperCase();
-      stEl.className = isPlaying
+      stEl.textContent = repStatus || 'PAUSED';
+      stEl.className = (isPlaying || isFastRunning)
         ? 'text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400 shrink-0'
         : 'text-[10px] font-mono font-bold uppercase tracking-wider text-amber-300 shrink-0';
     }
@@ -1940,7 +1950,8 @@
     await fetchOne();
     ac.pollTimer = setInterval(() => {
       const rep = ac.activeClientData && ((ac.activeClientData.telemetry && ac.activeClientData.telemetry.replay) || ac.activeClientData.replay);
-      if (rep && String(rep.status).toUpperCase() === 'PLAYING') {
+      const st = rep ? String(rep.status || '').toUpperCase() : '';
+      if (st === 'PLAYING' || st === 'FAST_RUNNING') {
         fetchOne();
       }
     }, 650);
@@ -1964,6 +1975,34 @@
       await loadClients();
     } catch (err) {
       shared().showToast(err.message || `Failed ${actionName}`, true);
+    }
+  }
+
+  async function openNewClientWizard() {
+    await loadClients();
+    await loadBlueprintsAndSymbols();
+    document.getElementById('ac-name').value = '';
+    ac.multiSymbols = [];
+    setWizardAssetMode('single');
+    setStep(1);
+    setView('wizard');
+  }
+
+  async function deleteAndStartNew(clientId) {
+    if (!confirm(`Delete Algo Client #${clientId} and start from new?`)) return;
+    const btn = document.getElementById('btn-ac-delete-restart');
+    if (btn) { btn.disabled = true; btn.textContent = 'Deleting...'; }
+    try {
+      stopPolling();
+      await shared().api(`/algo-clients/${clientId}`, { method: 'DELETE' });
+      if (ac.activeClientId === clientId) ac.activeClientId = null;
+      ac.activeClientData = null;
+      shared().showToast(`Deleted Algo Client #${clientId} — ready for new setup`);
+      await openNewClientWizard();
+    } catch (err) {
+      shared().showToast(err.message || 'Failed deleting Algo Client', true);
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Delete this & start from new'; }
     }
   }
 
@@ -2207,15 +2246,7 @@
       if (ltFullscreenOn && window.LiveTrackingChart) window.LiveTrackingChart.resize();
     });
 
-    document.getElementById('btn-ac-new-wizard').addEventListener('click', async () => {
-      await loadClients();
-      await loadBlueprintsAndSymbols();
-      document.getElementById('ac-name').value = '';
-      ac.multiSymbols = [];
-      setWizardAssetMode('single');
-      setStep(1);
-      setView('wizard');
-    });
+    document.getElementById('btn-ac-new-wizard').addEventListener('click', openNewClientWizard);
     document.getElementById('btn-ac-cancel-wizard').addEventListener('click', () => setView('list'));
     document.getElementById('btn-ac-back-list').addEventListener('click', async () => {
       setView('list');
@@ -2283,6 +2314,8 @@
       }
     });
     document.getElementById('btn-ac-delete').addEventListener('click', () => ac.activeClientId && deleteClient(ac.activeClientId));
+    const btnDelRestart = document.getElementById('btn-ac-delete-restart');
+    if (btnDelRestart) btnDelRestart.addEventListener('click', () => ac.activeClientId && deleteAndStartNew(ac.activeClientId));
     document.getElementById('btn-ac-excel').addEventListener('click', () => ac.activeClientData && exportClientExcel(ac.activeClientData));
     const btnJson = document.getElementById('btn-ac-export-json');
     if (btnJson) btnJson.addEventListener('click', () => {
@@ -2337,12 +2370,19 @@
       else if (netPnl <= 0) verdict = totalT ? 'Drop' : 'No Trades';
       else if (Number(pf) < 1.3) verdict = 'Tweak';
 
+      const tfMain = String(c.timeframe || 'M5').toUpperCase();
+      const rawMode = String((c.strategy_config && c.strategy_config.mode) || '').trim().toLowerCase();
+      const modeLabel = rawMode
+        ? rawMode.charAt(0).toUpperCase() + rawMode.slice(1)
+        : (tfMain === 'M15' || tfMain === 'M30' ? 'Intraday' : (tfMain === 'H1' || tfMain === 'H4' || tfMain === 'D1' ? 'Swing' : 'Scalp'));
+
       const payload = {
         schema: 'strategy_info_backtest_v1',
         exported_at: new Date().toISOString(),
         asset: assetCode,
         symbol: c.symbol || sym,
-        timeframe: `${c.timeframe || 'M5'} / ${(rep.step_tf || 'M1')}`,
+        mode: modeLabel,
+        timeframe: `${tfMain} / ${(rep.step_tf || 'M1')}`,
         range: rep.date_from && rep.date_to ? `${rep.date_from} to ${rep.date_to}` : '30D',
         actualDays,
         capital: `$${startCap.toFixed(0)} -> $${finalBal.toFixed(2)}`,
@@ -2389,10 +2429,10 @@
     const rpAll = document.getElementById('btn-ac-replay-run-all');
     if (rpAll) rpAll.addEventListener('click', async () => {
       rpAll.disabled = true;
-      rpAll.textContent = '⏳ Running...';
+      rpAll.textContent = '⏳ Starting...';
       try {
         await sendReplayAction('REPLAY_RUN_ALL', { from_start: true });
-      } finally {
+      } catch (err) {
         rpAll.disabled = false;
         rpAll.textContent = '🚀 Full Backtest';
       }
@@ -2461,6 +2501,8 @@
       document.getElementById('edit-ac-rr').value = st.rr_ratio ?? 1.5;
       document.getElementById('edit-ac-max-trades').value = dd.max_trades_daily ?? 6;
       document.getElementById('edit-ac-max-losses').value = dd.max_daily_losses ?? 4;
+      const editHalt = document.getElementById('edit-ac-halt-on-target');
+      if (editHalt) editHalt.value = (rc.halt_on_target === false) ? 'false' : 'true';
       document.getElementById('modal-edit-algo').classList.remove('hidden');
     });
 
@@ -2483,6 +2525,8 @@
       cfg.position_sizer_config.risk_tolerance = parseFloat(document.getElementById('edit-ac-tol').value);
       cfg.daily_drawdown_config.max_trades_daily = parseInt(document.getElementById('edit-ac-max-trades').value, 10);
       cfg.daily_drawdown_config.max_daily_losses = parseInt(document.getElementById('edit-ac-max-losses').value, 10);
+      const editHalt = document.getElementById('edit-ac-halt-on-target');
+      if (editHalt) cfg.risk_config.halt_on_target = editHalt.value !== 'false';
 
       try {
         const res = await shared().api(`/algo-clients/${c.id}/config`, { method: 'POST', body: cfg });

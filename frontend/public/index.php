@@ -158,6 +158,12 @@ $navCls = static fn(string $tab): string => $activeTab === $tab ? ' active' : ''
           <label class="field"><span>Strategy R:R (1:X)</span><input type="number" step="any" id="edit-ac-rr" /></label>
           <label class="field"><span>Max Trades Daily</span><input type="number" step="1" id="edit-ac-max-trades" /></label>
           <label class="field"><span>Max Daily Losses</span><input type="number" step="1" id="edit-ac-max-losses" /></label>
+          <label class="field sm:col-span-2"><span>On Profit Target</span>
+            <select id="edit-ac-halt-on-target">
+              <option value="true">Halt on Target (Stop &amp; Lock Profit)</option>
+              <option value="false">No Halt (Continue Full Period Backtest)</option>
+            </select>
+          </label>
         </div>
         <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
           <button type="button" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700" data-close-modal="modal-edit-algo">Cancel</button>
@@ -168,9 +174,9 @@ $navCls = static fn(string $tab): string => $activeTab === $tab ? ' active' : ''
   </div>
 
   <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
-  <script src="./assets/app.js?v=19"></script>
-  <script src="./assets/live_tracking_chart.js?v=19"></script>
-  <script src="./assets/algo_clients.js?v=19"></script>
+  <script src="./assets/app.js?v=20"></script>
+  <script src="./assets/live_tracking_chart.js?v=20"></script>
+  <script src="./assets/algo_clients.js?v=24"></script>
   <script src="./assets/algo_analytics.js?v=2"></script>
 </body>
 </html>
