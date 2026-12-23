@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Strategy Prompts (2-Step Workflow) — Algo Replay Lab</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px 18px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      line-height: 1.55;
+    }
+    .wrap { max-width: 1020px; margin: 0 auto; }
+    .head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    h1 { margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .sub { margin: 4px 0 0; font-size: 13px; color: #64748b; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn-primary { background: #0f172a; color: #ffffff; border-color: #0f172a; }
+    .btn-primary:hover { background: #1e293b; }
+    .btn-indigo { background: #4f46e5; color: #ffffff; border-color: #4f46e5; }
+    .btn-indigo:hover { background: #4338ca; }
+    .card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 14px;
+      padding: 18px 20px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      margin-bottom: 22px;
+    }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .step-tag {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      padding: 3px 9px;
+      border-radius: 6px;
+      background: #eef2ff;
+      color: #3730a3;
+      margin-right: 8px;
+    }
+    h2 { margin: 0; font-size: 16px; font-weight: 800; display: inline; }
+    .card-desc { margin: 4px 0 0; font-size: 12.5px; color: #64748b; }
+    textarea {
+      width: 100%;
+      min-height: 360px;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #0f172a;
+      background: #f8fafc;
+      resize: vertical;
+    }
+    textarea:focus { outline: none; border-color: #2563eb; background: #ffffff; }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px;
+      background: #059669; color: #fff;
+      padding: 10px 16px; border-radius: 9px;
+      font-size: 13px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: opacity 0.2s;
+    }
+    .toast.show { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>AI Strategy Prompts (2-Step Developer Guide)</h1>
+        <p class="sub">Use <strong>Prompt 1</strong> to write strategy code with ChatGPT / Gemini, and <strong>Prompt 2</strong> to register new strategies or new versions (<code>v1</code>, <code>v2</code>, <code>v3</code>).</p>
+      </div>
+      <div class="actions">
+        <a href="./index.php" class="btn">&larr; Back to Replay Lab</a>
+        <a href="http://localhost/strategy_info/" target="_blank" class="btn">Strategy Info ↗</a>
+      </div>
+    </div>
+
+    <!-- PROMPT 1: CODE & ARCHITECTURE -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <span class="step-tag">Step 1</span>
+          <h2>Strategy Development &amp; Code Contract Prompt</h2>
+          <p class="card-desc">Paste this first so ChatGPT / Gemini knows your exact file structure, Entry Module API, and Python strategy contract.</p>
+        </div>
+        <button type="button" class="btn btn-primary" data-copy-target="prompt-1">📋 Copy Prompt 1 (Code)</button>
+      </div>
+      <textarea id="prompt-1" spellcheck="false">You are my Quantitative Trading Strategy Developer. You do not have access to my local files, so below is my exact file structure, code contract, and Entry Module API. Follow every rule strictly when writing Python strategy code for me.
+
+1. WORKSPACE & FILE STRUCTURE (C:\xampp\htdocs\Algo_Replay_Lab)
+- backend/main.py                        -> FastAPI server (port 8001)
+- backend/quant/engine/replay_algo_engine.py -> Bar-by-bar simulator, SL/TP, capital ($200 start), risk/DD, trade history
+- backend/quant/engine/live_mtf_helper.py    -> Chart candles, HUD indicators/checks, overlay primitives
+- backend/quant/indicators/market_structure.py -> Helpers: TF_SECONDS, _to_unix_arr, _wilder_atr
+- backend/quant/strategies/__init__.py   -> Auto-discovers every non-private *.py strategy module
+- backend/quant/strategies/_entry_module.py -> 100% exact VPS Entry Module (`EntryModuleStateMachine`)
+- backend/quant/strategies/<strategy_file>.py -> Strategy implementation file
+
+2. STRATEGY RULES
+- NO subjective ICT concepts (NO BOS, CHoCH, HH/LL, HTF LQ, PDH/PDL).
+- Use 100% objective, mathematical triggers (e.g., breakouts, moving averages, volatility, session ranges, mean reversion, or any custom rule I specify).
+- STRICT ZERO LOOKAHEAD: Only read closed bars (`sig_bar`, `mtf_ctx[tf]["closed_idx"]`).
+- Pair the trigger with `EntryModuleStateMachine` from `quant.strategies._entry_module`.
+
+3. EXACT ENTRY MODULE API (`quant.strategies._entry_module.EntryModuleStateMachine`)
+Import:
+  from quant.strategies._entry_module import EntryModuleStateMachine
+
+Lifecycle:
+  IDLE -> TOUCHED (`arm_touch` watches `mss_tf` causal 3-bar/2-bar swing MSS with 0.8*ATR leg filter)
+       -> WAIT_FIBO (MSS confirmed -> dynamic SL by priority: FVG k-2 gap -> OB -> Swing extreme -> 50% Fibo)
+       -> FILLED @ exact 50% Fibo (returns fill dict) / INVALIDATED (SL hit before 50% Fibo)
+
+Usage:
+  self._em = EntryModuleStateMachine(mss_tf="M1", mss_tf_sec=60, max_wait_mss_bars=35, max_wait_fibo_bars=40)
+  self._em.arm_touch(direction="BUY"|"SELL", touched_bar_unix=sig_bar_u, poi_price=px, poi_label="TRIGGER_NAME")
+  fill = self._em.step(
+      op_all=..., hi_all=..., lo_all=..., cl_all=...,
+      mss_unix=..., max_closed_idx=..., cur_time_unix=sig_end_unix,
+      bid=bid, ask=ask, spread=spread, point=point, digits=digits,
+  )
+  # When `fill` is not None:
+  #   fill = {"direction": "BUY"|"SELL", "entry_price": float, "sl_price": float, "sl_dist": float, "sl_source": "FVG"|"OB"|"SWING", "fibo_50": float}
+  #   Compute TP = entry_px + rr_ratio * sl_dist (BUY) or entry_px - rr_ratio * sl_dist (SELL).
+
+4. REQUIRED STRATEGY MODULE EXPORTS & METHODS
+Module-level constants:
+  MODEL_ID = "<unique_snake_case_id>"
+  STRATEGY_FAMILY = "<Human Strategy Family Name>"
+  STRATEGY_VERSION = "v1"   # or "v2", "v3"
+  DISPLAY_NAME = "<Readable Name (v1)>"
+  DESCRIPTION = "..."
+  REQUIRED_TIMEFRAMES = ["M5", "M1"]
+  MTF_WARMUP_BARS = {"D1": 60, "H4": 60, "H1": 72, "M15": 120, "M5": 200, "M1": 300}
+  DEFAULT_CONFIG = { ... }
+  CONFIG_SCHEMA = {"fields": [{"key": ..., "label": ..., "type": "integer"|"number"|"string", "step": ..., "min": ..., "default": ..., "help": ...}]}
+  MODEL_CLASS = YourStrategyClass
+
+Class methods:
+  - __init__(self, config=None)
+  - _reset_runtime_state(self) -> None
+  - get_required_timeframes(self) -> List[str]
+  - get_entry_module_state(self) -> Dict[str, Any]   # return self._em.get_live_state(rr_ratio=..., digits=...)
+  - compute_mtf_indicators(self, tf: str, raw_df: pd.DataFrame) -> pd.DataFrame
+  - compute_indicators(self, raw_df: pd.DataFrame) -> pd.DataFrame
+  - evaluate_mtf_bar(self, sig_bar, mtf_ctx, bid: float, ask: float) -> Dict[str, Any]:
+      `mtf_ctx["_meta"]` provides {"sig_end_unix": int, "digits": int, "point": float}.
+      Return: {"signal": "HOLD"|"BUY"|"SELL", "entry_price": float, "sl_price": float, "tp_price": float, "sl_distance": float, "reason": str, "indicators": dict, "checks": [{"lbl": str, "ok": bool, "val": str}], "entry_mod": dict}
+  - get_mtf_visual_data(self, tf: str, view_df: pd.DataFrame) -> Dict[str, Any]:
+      Return {"series": [...], "primitives": [...]}.
+      Primitive kinds: "kill_zone", "bull_ob", "bear_ob", "bull_fvg", "bear_fvg", "mss_bull", "mss_bear", "fibo_zone".
+  - get_visual_data(self, view_df: pd.DataFrame, chart_start: int = 0, loop_start: int = 0) -> Dict[str, Any]
+
+Give complete, drop-in Python code with no placeholders. Acknowledge and ask me what strategy logic to build.</textarea>
+    </section>
+
+    <!-- PROMPT 2: REGISTRATION & VERSIONING -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <span class="step-tag">Step 2</span>
+          <h2>Registration &amp; Versioning Prompt (New Strategy vs. v2 / v3)</h2>
+          <p class="card-desc">Use this whenever creating a brand-new strategy OR adding a new version (<code>v2</code>, <code>v3</code>) so it registers cleanly in both Algo Replay Lab and Strategy Info.</p>
+        </div>
+        <button type="button" class="btn btn-indigo" data-copy-target="prompt-2">📋 Copy Prompt 2 (Register &amp; Version)</button>
+      </div>
+      <textarea id="prompt-2" spellcheck="false" style="min-height: 290px;">When helping me register a new strategy or create a new version in Algo Replay Lab + Strategy Info, follow these exact steps:
+
+A. HOW AUTO-REGISTRATION WORKS IN ALGO REPLAY LAB
+- `backend/quant/strategies/__init__.py` auto-discovers every `.py` file in `backend/quant/strategies/` (except `_*.py` private helpers).
+- Each file is grouped in the UI by `STRATEGY_FAMILY` and tagged by `STRATEGY_VERSION` (`v1`, `v2`, `v3`), so the Replay Lab Strategies tab and Create Client dropdown can filter by both Strategy and Version.
+
+B. CASE 1 — CREATING A BRAND-NEW STRATEGY (Keep existing strategies intact)
+1. Create a new file: `backend/quant/strategies/<new_slug>.py` (example: `vwap_bounce_v1.py`).
+2. Inside the file set:
+   - `MODEL_ID = "<new_slug>"` (must be globally unique!)
+   - `STRATEGY_FAMILY = "<Strategy Name>"` (example: `"VWAP Bounce + Entry Module"`)
+   - `STRATEGY_VERSION = "v1"`
+   - `DISPLAY_NAME = "<Strategy Name> (v1)"`
+   - `MODEL_CLASS = <YourClass>`
+3. Restart `backend/main.py` -> the new strategy appears in Algo Replay Lab under its `STRATEGY_FAMILY` and `v1`.
+4. In `http://localhost/strategy_info/`, click `+ New Strategy` to create the matching record, then run 30D Full Backtests -> `⬇ Export JSON` -> `⬆ Import Backtest JSON` under `v1`.
+
+C. CASE 2 — CREATING A NEW VERSION (`v2`, `v3`) OF AN EXISTING STRATEGY
+1. To keep `v1` and `v2` BOTH runnable side-by-side in Replay Lab:
+   - Create `backend/quant/strategies/<base_slug>_v2.py`
+   - Set `MODEL_ID = "<base_slug>_v2"`, `STRATEGY_FAMILY = "<Same Strategy Family Name as v1>"`, `STRATEGY_VERSION = "v2"`, `DISPLAY_NAME = "<Same Name> (v2)"`.
+   (Or if replacing `v1` in-place: keep the same file & `MODEL_ID`, and bump `STRATEGY_VERSION = "v2"` and `DISPLAY_NAME`.)
+2. Run 30D Full Backtests across my 7 mandatory assets (`US30, BTC, USOIL, USDJPY, USTEC, GBPUSD, GBPNZD`) -> click `⬇ Export JSON`.
+3. In `http://localhost/strategy_info/`, click `⬆ Import Backtest JSON`, pick the same Target Strategy, set `Version = v2`, and write a short `Version Summary` of what changed. Strategy Info will automatically show `v2` as the default Latest version.
+
+Acknowledge these registration and versioning steps and tell me what file name, MODEL_ID, STRATEGY_FAMILY, and STRATEGY_VERSION we are using next.</textarea>
+    </section>
+  </div>
+
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
+  <script>
+    document.querySelectorAll("[data-copy-target]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const box = document.getElementById(btn.dataset.copyTarget);
+        if (!box) return;
+        try {
+          await navigator.clipboard.writeText(box.value);
+        } catch (_) {
+          box.select();
+          document.execCommand("copy");
+        }
+        const t = document.getElementById("toast");
+        t.classList.add("show");
+        clearTimeout(window.__cpT);
+        window.__cpT = setTimeout(() => t.classList.remove("show"), 1800);
+      });
+    });
+  </script>
+</body>
+</html>
