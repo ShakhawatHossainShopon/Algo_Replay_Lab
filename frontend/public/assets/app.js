@@ -148,31 +148,97 @@
   }
 
   // ---------- Blueprint Catalog Renderers ----------
+  let stratViewMode = 'grid';
+
+  function formatReadableParams(m) {
+    const cfg = m.default_config || {};
+    const fields = (m.config_schema && Array.isArray(m.config_schema.fields)) ? m.config_schema.fields : [];
+    const labelMap = {};
+    fields.forEach((f) => { if (f && f.key) labelMap[f.key] = f.label || f.key; });
+    const keys = Object.keys(cfg);
+    if (!keys.length) return '<span class="text-[11px] text-slate-400">No configurable parameters</span>';
+    return keys.map((k) => {
+      const lbl = labelMap[k] || k.replace(/_/g, ' ');
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-[11px] text-slate-700"><span class="text-slate-500">${esc(lbl)}:</span> <strong class="font-mono text-slate-900">${esc(cfg[k])}</strong></span>`;
+    }).join(' ');
+  }
+
   function renderBlueprintCards(containerId, list, kind) {
     const el = document.getElementById(containerId);
     if (!el) return;
     if (!list.length) {
-      el.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 font-mono">No ${esc(kind)} blueprints match this filter.</div>`;
+      el.className = '';
+      el.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 font-mono bg-white rounded-2xl border border-slate-200">No ${esc(kind)} blueprints match this filter.</div>`;
       return;
     }
-    el.innerHTML = list.map((m) => `
-      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-2.5">
-        <div class="flex items-start justify-between gap-2">
-          <div>
-            <div class="flex flex-wrap items-center gap-1.5 mb-1">
-              ${m.strategy_family ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">${esc(m.strategy_family)}</span>` : ''}
-              ${m.version ? `<span class="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-mono font-extrabold text-indigo-700">${esc(m.version)}</span>` : ''}
-            </div>
-            <div class="text-sm font-extrabold text-slate-900">${esc(m.display_name || m.model_id)}</div>
-            <div class="text-[11px] font-mono text-indigo-600">${esc(m.model_id)}</div>
-          </div>
-          <button type="button" data-use-algo-blueprint="${esc(kind)}" data-model-id="${esc(m.model_id)}"
-            class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0">
-            Use in Replay →
-          </button>
+
+    if (kind === 'strategy' && stratViewMode === 'table') {
+      el.className = 'bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden';
+      el.innerHTML = `
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <th class="px-4 py-3">Strategy</th>
+                <th class="px-4 py-3">Family</th>
+                <th class="px-4 py-3">Version</th>
+                <th class="px-4 py-3">Parameters</th>
+                <th class="px-4 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 text-xs">
+              ${list.map((m) => `
+                <tr class="hover:bg-slate-50/70 transition-colors">
+                  <td class="px-4 py-3.5 align-top">
+                    <div class="font-extrabold text-slate-900 text-[13px]">${esc(m.display_name || m.model_id)}</div>
+                    <div class="text-[11px] font-mono text-indigo-600 mt-0.5">${esc(m.model_id)}</div>
+                    <div class="text-[11.5px] text-slate-500 mt-1 max-w-md">${esc(m.description || '')}</div>
+                  </td>
+                  <td class="px-4 py-3.5 align-top whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700">${esc(m.strategy_family || '—')}</span>
+                  </td>
+                  <td class="px-4 py-3.5 align-top whitespace-nowrap">
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[11px] font-mono font-extrabold text-indigo-700">${esc(m.version || 'v1')}</span>
+                  </td>
+                  <td class="px-4 py-3.5 align-top">
+                    <div class="flex flex-wrap gap-1.5 max-w-md">${formatReadableParams(m)}</div>
+                  </td>
+                  <td class="px-4 py-3.5 align-top text-right whitespace-nowrap">
+                    <button type="button" data-use-algo-blueprint="${esc(kind)}" data-model-id="${esc(m.model_id)}"
+                      class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">
+                      Use in Replay →
+                    </button>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
         </div>
-        <p class="text-xs text-slate-600 leading-relaxed">${esc(m.description || '')}</p>
-        ${m.default_config ? `<pre class="text-[10px] font-mono bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 overflow-x-auto text-slate-700">${esc(JSON.stringify(m.default_config, null, 2))}</pre>` : ''}
+      `;
+      return;
+    }
+
+    el.className = 'grid grid-cols-1 md:grid-cols-2 gap-3.5';
+    el.innerHTML = list.map((m) => `
+      <div class="bg-white rounded-2xl border border-slate-200/90 shadow-sm p-4 space-y-2.5 flex flex-col justify-between">
+        <div class="space-y-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex flex-wrap items-center gap-1.5 mb-1">
+                ${m.strategy_family ? `<span class="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700">${esc(m.strategy_family)}</span>` : ''}
+                ${m.version ? `<span class="px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-mono font-extrabold text-indigo-700">${esc(m.version)}</span>` : ''}
+              </div>
+              <div class="text-sm font-extrabold text-slate-900">${esc(m.display_name || m.model_id)}</div>
+              <div class="text-[11px] font-mono text-indigo-600">${esc(m.model_id)}</div>
+            </div>
+            <button type="button" data-use-algo-blueprint="${esc(kind)}" data-model-id="${esc(m.model_id)}"
+              class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0">
+              Use in Replay →
+            </button>
+          </div>
+          <p class="text-xs text-slate-600 leading-relaxed">${esc(m.description || '')}</p>
+        </div>
+        <div class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-100">${formatReadableParams(m)}</div>
       </div>
     `).join('');
   }
@@ -264,6 +330,18 @@
   }
 
   document.addEventListener('click', (e) => {
+    const viewBtn = e.target.closest('[data-strat-view]');
+    if (viewBtn) {
+      stratViewMode = viewBtn.dataset.stratView === 'table' ? 'table' : 'grid';
+      document.querySelectorAll('[data-strat-view]').forEach((b) => {
+        const active = b.dataset.stratView === stratViewMode;
+        b.className = active
+          ? 'px-2.5 py-1 rounded-lg bg-white shadow-xs text-[11px] font-bold text-slate-900'
+          : 'px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800';
+      });
+      applyStrategyFilters();
+      return;
+    }
     const navBtn = e.target.closest('[data-tab]');
     if (navBtn) {
       switchToTab(navBtn.dataset.tab);

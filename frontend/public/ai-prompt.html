@@ -227,6 +227,142 @@ C. CASE 2 — CREATING A NEW VERSION (`v2`, `v3`) OF AN EXISTING STRATEGY
 
 Acknowledge these registration and versioning steps and tell me what file name, MODEL_ID, STRATEGY_FAMILY, and STRATEGY_VERSION we are using next.</textarea>
     </section>
+
+    <!-- PROMPT 3: DATA FLOW, LIFECYCLE & COMPLETE BOILERPLATE -->
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <span class="step-tag">Step 3</span>
+          <h2>Data Pipeline, Execution Lifecycle &amp; Strategy Boilerplate Prompt</h2>
+          <p class="card-desc">Paste this so ChatGPT / Gemini understands exactly how MT5 candle data flows into your strategy, how the engine runs it, and gives you a complete working boilerplate.</p>
+        </div>
+        <button type="button" class="btn btn-primary" data-copy-target="prompt-3">📋 Copy Prompt 3 (Data &amp; Boilerplate)</button>
+      </div>
+      <textarea id="prompt-3" spellcheck="false" style="min-height: 400px;">Here is exactly how market data is fetched, passed into my strategy, executed by the replay engine, and rendered on the chart — plus the exact boilerplate you MUST use:
+
+1. HOW DATA IS FETCHED & PASSED IN
+- Before replay starts, `replay_algo_engine.py` loads historical MT5 OHLCV DataFrames for every timeframe listed in `REQUIRED_TIMEFRAMES` (columns: `time`, `open`, `high`, `low`, `close`, `tick_volume`, `spread_price`).
+- At startup, the engine calls `strategy.compute_mtf_indicators(tf, raw_df)` once per timeframe. You compute indicators (EMA, ATR, RSI, etc.) on `raw_df` and cache `df`, `unix` timestamps (`_to_unix_arr(out["time"])`), and `tf_sec`.
+- During replay, on every closed `step_tf` bar, the engine calls:
+    `strategy.evaluate_mtf_bar(sig_bar, mtf_ctx, bid, ask)`
+  where:
+    * `sig_bar`: pandas Series of the latest closed primary (`main_tf`) candle (`sig_bar["time"]`, `["open"]`, `["high"]`, `["low"]`, `["close"]`, plus any indicator columns you added).
+    * `mtf_ctx`: dict containing:
+        - `mtf_ctx["_meta"] = {"sig_end_unix": int, "digits": int, "point": float}`
+        - `mtf_ctx[tf] = {"df": DataFrame, "unix": np.ndarray, "closed_idx": int}` (ONLY read bars `0 .. closed_idx` to guarantee zero lookahead!).
+    * `bid`, `ask`: current simulated Bid/Ask prices (`spread = max(0.0, ask - bid)`).
+
+2. HOW THE ENGINE RUNS & VISUALIZES IT
+- If `evaluate_mtf_bar` returns `signal: "BUY"` or `"SELL"`, the engine opens a virtual position at `entry_price` with `sl_price` & `tp_price`, sizes the lot via Four-Step Dynamic Risk, and closes it automatically when `SL` or `TP` hits on subsequent bars.
+- On every UI refresh, `live_mtf_helper.py` calls `strategy.get_mtf_visual_data(tf, view_df)` to draw your `series` (EMA/indicator lines) and `primitives` (Session/ORB boxes, Entry Module MSS/FVG/OB/50% Fibo/SL) onto Lightweight Charts.
+
+3. COMPLETE WORKING STRATEGY BOILERPLATE (ALWAYS FOLLOW THIS STRUCTURE)
+```python
+from __future__ import annotations
+import copy
+from typing import Any, Dict, List, Optional
+import numpy as np
+import pandas as pd
+from quant.indicators.market_structure import TF_SECONDS, _to_unix_arr, _wilder_atr
+from quant.strategies._entry_module import EntryModuleStateMachine
+
+MODEL_ID = "my_strategy_v1"
+STRATEGY_FAMILY = "My Strategy Name"
+STRATEGY_VERSION = "v1"
+DISPLAY_NAME = "My Strategy Name (v1)"
+DESCRIPTION = "Objective trigger -> 100% Exact VPS M1 Entry Module."
+
+REQUIRED_TIMEFRAMES = ["M5", "M1"]
+MTF_WARMUP_BARS = {"D1": 60, "H4": 60, "H1": 72, "M15": 120, "M5": 200, "M1": 300}
+DEFAULT_CONFIG = {"rr_ratio": 2.0, "atr_period": 14, "max_wait_mss_bars": 35, "max_wait_fibo_bars": 40}
+CONFIG_SCHEMA = {"fields": [
+    {"key": "rr_ratio", "label": "Risk-to-Reward (1:X)", "type": "number", "step": 0.1, "min": 1.0, "default": 2.0, "help": "TP multiplier."},
+]}
+
+def build_config(overrides=None):
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    if overrides:
+        for k, v in overrides.items():
+            if v is not None and k in cfg:
+                cfg[k] = int(v) if isinstance(cfg[k], int) else float(v)
+    return cfg
+
+class MyStrategy:
+    MODEL_ID, DISPLAY_NAME, DESCRIPTION = MODEL_ID, DISPLAY_NAME, DESCRIPTION
+    model_id, display_name, description = MODEL_ID, DISPLAY_NAME, DESCRIPTION
+
+    def __init__(self, config=None):
+        self.cfg = build_config(config)
+        self.main_tf, self.mss_tf = "M5", "M1"
+        self.REQUIRED_TIMEFRAMES = [self.main_tf, self.mss_tf]
+        self._tf_cache = {}
+        self._em = EntryModuleStateMachine(self.mss_tf, 60, int(self.cfg["max_wait_mss_bars"]), int(self.cfg["max_wait_fibo_bars"]))
+        self._reset_runtime_state()
+
+    def _reset_runtime_state(self):
+        self._last_sig_end_unix = -1
+        self._last_digits = 5
+        self._em.reset()
+
+    def get_required_timeframes(self): return list(self.REQUIRED_TIMEFRAMES)
+    def get_entry_module_state(self): return self._em.get_live_state(rr_ratio=float(self.cfg["rr_ratio"]), digits=self._last_digits)
+
+    def compute_mtf_indicators(self, tf: str, raw_df: pd.DataFrame) -> pd.DataFrame:
+        out = raw_df.copy().reset_index(drop=True)
+        out["atr"] = _wilder_atr(out, int(self.cfg["atr_period"]))
+        self._tf_cache[str(tf).upper()] = {"df": out, "unix": _to_unix_arr(out["time"]), "tf_sec": TF_SECONDS.get(str(tf).upper(), 300)}
+        return out
+
+    def compute_indicators(self, raw_df: pd.DataFrame) -> pd.DataFrame:
+        return self.compute_mtf_indicators(self.main_tf, raw_df)
+
+    def _get_tf_pack(self, tf_code: str, mtf_ctx: Dict[str, Any], sig_end_unix: int):
+        if tf_code in mtf_ctx: return mtf_ctx[tf_code]
+        c = self._tf_cache.get(tf_code)
+        if not c: return None
+        return {"df": c["df"], "unix": c["unix"], "closed_idx": int(np.searchsorted(c["unix"] + c["tf_sec"], sig_end_unix, side="right")) - 1}
+
+    def evaluate_mtf_bar(self, sig_bar, mtf_ctx, bid: float, ask: float) -> Dict[str, Any]:
+        meta = mtf_ctx.get("_meta") or {}
+        sig_end_unix = int(meta.get("sig_end_unix") or 0)
+        sig_t = sig_bar["time"]
+        sig_bar_u = int((sig_t.tz_localize("UTC") if sig_t.tzinfo is None else sig_t.tz_convert("UTC")).timestamp())
+        if sig_end_unix <= 0: sig_end_unix = sig_bar_u + 300
+        digits = int(meta.get("digits") or 5)
+        point = float(meta.get("point") or (10.0 ** (-digits)))
+        self._last_digits = digits
+        if sig_end_unix < self._last_sig_end_unix: self._reset_runtime_state()
+        self._last_sig_end_unix = sig_end_unix
+        spread = max(0.0, float(ask) - float(bid))
+
+        # 1. TODO: Compute trigger (`BUY` or `SELL`) from closed `sig_bar` / `mtf_ctx` and call `self._em.arm_touch(...)`
+        # 2. Step Entry Module on `mss_tf`:
+        fill = None
+        if self._em.status != "IDLE":
+            m1 = self._get_tf_pack(self.mss_tf, mtf_ctx, sig_end_unix)
+            if m1 and int(m1["closed_idx"]) >= 6:
+                df1 = m1["df"]
+                fill = self._em.step(df1["open"].to_numpy(float), df1["high"].to_numpy(float), df1["low"].to_numpy(float), df1["close"].to_numpy(float), m1["unix"], int(m1["closed_idx"]), sig_end_unix, bid, ask, spread, point, digits)
+
+        em_live = self.get_entry_module_state()
+        if fill is not None:
+            d = str(fill["direction"]).upper()
+            ep, sl, dist = round(float(fill["entry_price"]), digits), round(float(fill["sl_price"]), digits), float(fill["sl_dist"])
+            tp = round(ep + float(self.cfg["rr_ratio"]) * dist if d == "BUY" else ep - float(self.cfg["rr_ratio"]) * dist, digits)
+            return {"signal": d, "entry_price": ep, "sl_price": sl, "tp_price": tp, "sl_distance": round(dist, digits), "reason": "ENTRY_FILLED", "indicators": {}, "checks": [], "entry_mod": em_live}
+        return {"signal": "HOLD", "reason": em_live["status"], "indicators": {}, "checks": [], "entry_mod": em_live}
+
+    def get_mtf_visual_data(self, tf: str, view_df: pd.DataFrame) -> Dict[str, Any]:
+        return {"series": [], "primitives": copy.deepcopy(self._em.visuals)}
+
+    def get_visual_data(self, view_df: pd.DataFrame, chart_start: int = 0, loop_start: int = 0) -> Dict[str, Any]:
+        return self.get_mtf_visual_data(self.main_tf, view_df)
+
+MODEL_CLASS = MyStrategy
+```
+
+Confirm you understand the data pipeline and boilerplate, and wait for my strategy rules.</textarea>
+    </section>
   </div>
 
   <div class="toast" id="toast">Copied to clipboard!</div>
